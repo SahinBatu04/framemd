@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/SahinBatu04/framemd/actions/workflows/ci.yml"><img src="https://github.com/SahinBatu04/framemd/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D6.svg" alt="Windows 10/11" />
   <img src="https://img.shields.io/badge/version-v0.2.0-f59e0b.svg" alt="v0.2.0" />

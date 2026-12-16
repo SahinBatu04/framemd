@@ -85,9 +85,20 @@ jobs:
             'target/release/framemd-app.exe'
           )
           $forbidden = 'ReadProcessMemory|WriteProcessMemory|VirtualAllocEx|CreateRemoteThread|SetWindowsHookEx|WinRing0|RTCore64'
-          $dump = & dumpbin /imports $bins 2>$null
-          if (-not $dump) {
-            $dump = & objdump -p $bins 2>$null
+          $dump = $null
+          $dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+          if (-not $dumpbin) {
+            $vsDumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "dumpbin.exe" -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+            if ($vsDumpbin) { $dumpbin = $vsDumpbin }
+          }
+          if ($dumpbin) {
+            $exePath = if ($dumpbin.Source) { $dumpbin.Source } else { $dumpbin.FullName }
+            $dump = & $exePath /imports $bins
+          } elseif (Get-Command objdump.exe -ErrorAction SilentlyContinue) {
+            $dump = & objdump.exe -p $bins
+          } elseif (Get-Command llvm-objdump.exe -ErrorAction SilentlyContinue) {
+            $dump = & llvm-objdump.exe -p $bins
           }
           if (-not $dump) {
             Write-Error "Neither dumpbin nor objdump produced PE import output."
