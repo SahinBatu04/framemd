@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Svelte 5 Type-Check & Production Build
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run svelte-check
+        run: npm run check
+
+      - name: Build production frontend bundle
+        run: npm run build
+
+      - name: Upload dist artifact for Rust/Tauri workspace verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: app/dist
+          retention-days: 1
+
+  rust-and-docs:
+    name: Rust Format, Clippy, Tests, Doc Sync & PE IAT Audit (Windows)
+    needs: frontend
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built frontend dist (required by tauri::generate_context!)
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: app/dist
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy (warnings denied)
+        run: cargo clippy --workspace --exclude framemd-launcher --all-targets -- -D warnings
+
+      - name: Run full workspace unit & integration tests (includes doc/threshold sync guard)
+        run: cargo test --workspace --exclude framemd-launcher
+
+      - name: Verify zero forbidden PE imports in framemd-service, framemd-tray & framemd-app
+        shell: pwsh
+        run: |
+          cargo build --release -p framemd-service -p framemd-tray -p framemd-app
+          $bins = @(
+            'target/release/framemd-service.exe',
+            'target/release/framemd-tray.exe',
+            'target/release/framemd-app.exe'
+          )
+          $forbidden = 'ReadProcessMemory|WriteProcessMemory|VirtualAllocEx|CreateRemoteThread|SetWindowsHookEx|WinRing0|RTCore64'
+          $dump = & dumpbin /imports $bins 2>$null
+          if (-not $dump) {
+            $dump = & objdump -p $bins 2>$null
+          }
+          if (-not $dump) {
+            Write-Error "Neither dumpbin nor objdump produced PE import output."
+            exit 1
+          }
+          $hits = $dump | Select-String -Pattern $forbidden
+          if ($hits) {
+            Write-Error "Forbidden anti-cheat-sensitive imports detected: $hits"
+            exit 1
+          }
+          Write-Host "PE IAT audit passed across all 3 binaries: 0 forbidden imports."

@@ -1,0 +1,66 @@
+name: Bug / Multi-PC Validation Report
+description: Report a telemetry discrepancy, false positive, false negative, or crash on a different PC configuration.
+title: "[Bug / PC Test]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing FrameMD on your hardware!
+        Please run `framemd-service.exe export-diag` (PII-free JSON) and attach or paste its output below so we can diagnose issues accurately across AMD, Intel, NVIDIA, desktop, laptop, and multi-monitor setups.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Issue Category
+      options:
+        - Wrong FPS / 1% Low measurement
+        - False positive diagnostic finding
+        - Missed bottleneck (false negative)
+        - GPU/CPU sensor missing or wrong
+        - Game discovery / exe detection issue
+        - Crash / daemon freeze / UI issue
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: Windows Version & Locale
+      placeholder: "e.g. Windows 11 24H2 (Build 26100), en-US / tr-TR / de-DE"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: CPU / GPU / Form Factor / Monitors
+      placeholder: "e.g. Ryzen 7 7800X3D, RX 7800 XT (Desktop), Dual Monitor 1440p@165Hz + 1080p@60Hz"
+    validations:
+      required: true
+
+  - type: input
+    id: privilege
+    attributes:
+      label: Privilege & ETW Mode
+      placeholder: "Standard User / Performance Log Users / Administrator"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened vs Expected
+      placeholder: Describe the game played, duration, and what FrameMD reported compared to actual behavior or PresentMon/CapFrameX.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diag_bundle
+    attributes:
+      label: PII-Free Diagnostic Bundle (`framemd-service.exe export-diag`)
+      description: Output of `framemd-service.exe export-diag` (automatically strips usernames and personal paths).
+      render: json
+    validations:
+      required: false

@@ -1,0 +1,15 @@
+[package]
+name = "framemd-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+framemd-core = { path = "../../crates/framemd-core" }
+framemd-service = { path = "../../crates/framemd-service" }
+tauri = { version = "2", features = ["custom-protocol"] }
+serde.workspace = true
+serde_json.workspace = true

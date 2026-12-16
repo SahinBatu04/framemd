@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest a new diagnostic rule, hardware sensor, UI enhancement, or export format.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What diagnostic question or workflow problem are you trying to solve?
+      placeholder: "e.g. I want to distinguish shader stutters from storage queue spikes during map loads..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the feature and how it should behave in Simple and/or Detailed mode.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Passive Telemetry Alignment
+      options:
+        - label: This feature can be implemented without process memory injection, DLL hooks, or kernel drivers.
+          required: false

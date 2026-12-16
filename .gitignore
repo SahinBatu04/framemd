@@ -1,0 +1,35 @@
+# Build artifacts
+/target/
+**/target/
+/release/
+/FrameMD.exe
+app/node_modules/
+app/dist/
+app/.svelte-kit/
+app/src-tauri/gen/
+
+# Machine-local toolchain & agent state
+.cargo/config.toml
+SESSION_STATUS.md
+
+# Local runtime databases & logs
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Sidecar executables (fetched & verified via sidecar/SHA256SUMS.txt)
+sidecar/*.exe
+
+# Local code-signing certificates & keys (never commit)
+*.cer
+*.pfx
+*.p12
+*.pem
+*.key
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,30 @@
+name: Game Graphics Settings Profile
+description: Request or submit a curated graphics settings impact profile for a game in config/game_settings_db.json.
+title: "[Game Profile]: "
+labels: ["game-profile"]
+body:
+  - type: input
+    id: game_name
+    attributes:
+      label: Game Title & Executable Name
+      placeholder: "e.g. Helldivers 2 (helldivers2.exe)"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware Used for Observations
+      placeholder: "e.g. Ryzen 5 7600, RTX 4060 8GB, 1080p"
+    validations:
+      required: false
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: High-Impact Settings & Observed FPS / Visual Trade-offs
+      placeholder: |
+        - Volumetric Fog: Ultra -> Medium (+15% FPS GPU-bound, minimal visual loss)
+        - Render Scale / Upscaling: ...
+    validations:
+      required: true

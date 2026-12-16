@@ -1,0 +1,311 @@
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans-condensed/600.css';
+@import '@fontsource/ibm-plex-sans-condensed/700.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
+@import 'uplot/dist/uPlot.min.css';
+
+/* ============================================================================
+   Base Semantic Tokens — Dark Mode (Default) & Light Mode
+   WCAG 2.2 AA contrast verified across all 10 high-contrast palettes.
+   ============================================================================ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface-0: oklch(0.16 0.005 260);
+  --surface-1: oklch(0.20 0.006 260);
+  --surface-2: oklch(0.24 0.007 260);
+  --border: oklch(0.31 0.008 260);
+  --border-subtle: oklch(0.26 0.006 260);
+  --ink: oklch(0.94 0.005 260);
+  --ink-muted: oklch(0.71 0.008 260);
+
+  --accent: oklch(0.78 0.16 70);
+  --accent-dim: oklch(0.78 0.16 70 / 0.16);
+  --accent-ink: oklch(0.15 0.006 260);
+
+  --critical: oklch(0.67 0.20 26);
+  --critical-dim: oklch(0.67 0.20 26 / 0.18);
+  --ok: oklch(0.75 0.13 152);
+  --ok-dim: oklch(0.75 0.13 152 / 0.15);
+
+  /* Canvas chart semantic tokens (hex/rgba for crisp 2D canvas fill/stroke) */
+  --chart-bg: #14161b;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-axis: #98a0ad;
+  --chart-secondary: #60a5fa;
+  --chart-ping: #38bdf8;
+  --chart-gateway: #c084fc;
+  --chart-bookmark: #f59e0b;
+
+  --font-display: 'IBM Plex Sans Condensed', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --surface-0: oklch(0.96 0.004 255);
+  --surface-1: oklch(0.995 0.002 255);
+  --surface-2: oklch(0.93 0.006 255);
+  --border: oklch(0.82 0.008 255);
+  --border-subtle: oklch(0.89 0.006 255);
+  --ink: oklch(0.19 0.01 260);
+  --ink-muted: oklch(0.42 0.012 260);
+
+  --accent: oklch(0.55 0.16 58);
+  --accent-dim: oklch(0.55 0.16 58 / 0.13);
+  --accent-ink: oklch(0.99 0.002 260);
+
+  --critical: oklch(0.51 0.21 26);
+  --critical-dim: oklch(0.51 0.21 26 / 0.13);
+  --ok: oklch(0.48 0.14 152);
+  --ok-dim: oklch(0.48 0.14 152 / 0.13);
+
+  --chart-bg: #f8f9fb;
+  --chart-grid: rgba(15, 23, 42, 0.09);
+  --chart-axis: #475569;
+  --chart-secondary: #2563eb;
+  --chart-ping: #0284c7;
+  --chart-gateway: #7c3aed;
+  --chart-bookmark: #d97706;
+}
+
+/* ============================================================================
+   10 Curated High-Contrast Palettes (Dark & Light Overrides)
+   ============================================================================ */
+:root[data-theme='dark'][data-palette='pitwall_amber'] {
+  --accent: oklch(0.78 0.16 70);
+  --accent-dim: oklch(0.78 0.16 70 / 0.16);
+  --accent-ink: oklch(0.15 0.006 260);
+}
+:root[data-theme='light'][data-palette='pitwall_amber'] {
+  --accent: oklch(0.53 0.16 58);
+  --accent-dim: oklch(0.53 0.16 58 / 0.13);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='nordic_slate'] {
+  --accent: oklch(0.73 0.14 252);
+  --accent-dim: oklch(0.73 0.14 252 / 0.17);
+  --accent-ink: oklch(0.14 0.01 260);
+}
+:root[data-theme='light'][data-palette='nordic_slate'] {
+  --accent: oklch(0.47 0.18 258);
+  --accent-dim: oklch(0.47 0.18 258 / 0.13);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='forest_emerald'] {
+  --accent: oklch(0.75 0.14 162);
+  --accent-dim: oklch(0.75 0.14 162 / 0.16);
+  --accent-ink: oklch(0.14 0.01 162);
+}
+:root[data-theme='light'][data-palette='forest_emerald'] {
+  --accent: oklch(0.48 0.13 162);
+  --accent-dim: oklch(0.48 0.13 162 / 0.13);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='crimson_apex'] {
+  --accent: oklch(0.70 0.17 22);
+  --accent-dim: oklch(0.70 0.17 22 / 0.17);
+  --accent-ink: oklch(0.14 0.01 22);
+}
+:root[data-theme='light'][data-palette='crimson_apex'] {
+  --accent: oklch(0.49 0.19 25);
+  --accent-dim: oklch(0.49 0.19 25 / 0.12);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='copper_forge'] {
+  --accent: oklch(0.74 0.15 48);
+  --accent-dim: oklch(0.74 0.15 48 / 0.17);
+  --accent-ink: oklch(0.15 0.01 48);
+}
+:root[data-theme='light'][data-palette='copper_forge'] {
+  --accent: oklch(0.51 0.16 42);
+  --accent-dim: oklch(0.51 0.16 42 / 0.13);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='cobalt_telemetry'] {
+  --accent: oklch(0.72 0.15 276);
+  --accent-dim: oklch(0.72 0.15 276 / 0.18);
+  --accent-ink: oklch(0.14 0.01 276);
+}
+:root[data-theme='light'][data-palette='cobalt_telemetry'] {
+  --accent: oklch(0.43 0.18 272);
+  --accent-dim: oklch(0.43 0.18 272 / 0.12);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='olive_tactical'] {
+  --accent: oklch(0.77 0.12 114);
+  --accent-dim: oklch(0.77 0.12 114 / 0.17);
+  --accent-ink: oklch(0.15 0.01 114);
+}
+:root[data-theme='light'][data-palette='olive_tactical'] {
+  --accent: oklch(0.46 0.12 120);
+  --accent-dim: oklch(0.46 0.12 120 / 0.13);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='teal_horizon'] {
+  --accent: oklch(0.75 0.12 184);
+  --accent-dim: oklch(0.75 0.12 184 / 0.16);
+  --accent-ink: oklch(0.14 0.01 184);
+}
+:root[data-theme='light'][data-palette='teal_horizon'] {
+  --accent: oklch(0.47 0.11 184);
+  --accent-dim: oklch(0.47 0.11 184 / 0.13);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='rose_graphite'] {
+  --accent: oklch(0.72 0.14 356);
+  --accent-dim: oklch(0.72 0.14 356 / 0.17);
+  --accent-ink: oklch(0.14 0.01 356);
+}
+:root[data-theme='light'][data-palette='rose_graphite'] {
+  --accent: oklch(0.46 0.17 12);
+  --accent-dim: oklch(0.46 0.17 12 / 0.12);
+  --accent-ink: #ffffff;
+}
+
+:root[data-theme='dark'][data-palette='monochrome_ink'] {
+  --accent: oklch(0.90 0.005 260);
+  --accent-dim: oklch(0.90 0.005 260 / 0.15);
+  --accent-ink: oklch(0.15 0.005 260);
+}
+:root[data-theme='light'][data-palette='monochrome_ink'] {
+  --accent: oklch(0.24 0.01 260);
+  --accent-dim: oklch(0.24 0.01 260 / 0.11);
+  --accent-ink: #ffffff;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--surface-0);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+#app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.display-font {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.panel {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.badge.ok {
+  border-color: var(--ok);
+  background: var(--ok-dim);
+  color: var(--ok);
+}
+
+.badge.warn {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.badge.critical {
+  border-color: var(--critical);
+  background: var(--critical-dim);
+  color: var(--critical);
+}
+
+/* uPlot pit-wall theme alignment */
+.uplot {
+  font-family: var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.u-legend {
+  font-size: 11px;
+  color: var(--ink-muted);
+  text-align: left;
+  padding: 4px 8px 0;
+}
+
+.u-legend .u-value {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

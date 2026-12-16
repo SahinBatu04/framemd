@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build Portable Windows Release & SHA-256 Checksums
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Fetch and verify Intel PresentMon v2.6.0 sidecar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path sidecar | Out-Null
+          $url = "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe"
+          $dst = "sidecar/PresentMon-2.6.0-x64.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dst
+          $expected = (Get-Content sidecar/SHA256SUMS.txt).Trim().Split()[0].ToLower()
+          $actual = (Get-FileHash $dst -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) {
+            Write-Error "PresentMon SHA-256 mismatch! expected=$expected actual=$actual"
+            exit 1
+          }
+          Write-Host "Verified PresentMon-2.6.0-x64.exe SHA-256: $actual"
+
+      - name: Build Svelte 5 frontend
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+          npm run build
+
+      - name: Build release binaries & generate SHA256SUMS.txt
+        shell: pwsh
+        run: .\scripts\build_release.ps1 -SkipFrontend
+
+      - name: Upload GitHub Release artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/FrameMD.exe
+            release/SHA256SUMS.txt
+          generate_release_notes: true
