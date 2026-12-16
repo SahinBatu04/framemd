@@ -935,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "framemd-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "framemd-core",
  "framemd-service",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "framemd-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -957,7 +957,7 @@ dependencies = [
 
 [[package]]
 name = "framemd-ipc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "framemd-launcher"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hex",
  "sha2 0.10.9",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "framemd-service"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "framemd-tray"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "framemd-ipc",
  "serde_json",

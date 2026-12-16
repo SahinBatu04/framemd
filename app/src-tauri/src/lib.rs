@@ -6,7 +6,7 @@ use framemd_core::{
 use framemd_service::live_monitor::LiveMonitorState;
 use framemd_service::recorder::ActiveCaptureManager;
 use std::sync::{Arc, Mutex};
-use tauri::State;
+use tauri::{Manager, State};
 
 struct AppState {
     monitor: Mutex<LiveMonitorState>,
@@ -82,12 +82,55 @@ fn start_capture(
 
 #[tauri::command]
 fn stop_capture(state: State<'_, AppState>) -> Result<Option<SessionReport>, String> {
-    state.capture.stop()
+    if state.capture.is_active() {
+        return state.capture.stop();
+    }
+    // If background watcher daemon is actively capturing, ask it to stop and return the saved report
+    if let Some(d_st) = framemd_service::query_daemon_capture_status() {
+        if d_st.active {
+            let sid = d_st.session_id.clone();
+            let _ = framemd_service::stop_daemon_capture();
+            for _ in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                if let Some(ref id) = sid {
+                    if let Ok(Some(rep)) = framemd_service::get_session_report(id, None) {
+                        return Ok(Some(rep));
+                    }
+                }
+                if let Some(next_st) = framemd_service::query_daemon_capture_status() {
+                    if !next_st.active {
+                        if let Some(done_id) = next_st.last_completed_session_id {
+                            return framemd_service::get_session_report(&done_id, None);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Ok(None)
 }
 
 #[tauri::command]
 fn get_capture_status(state: State<'_, AppState>) -> CaptureStatus {
-    state.capture.status()
+    let manual = state.capture.status();
+    if manual.active {
+        return manual;
+    }
+    // Surface active background watcher capture seamlessly in the UI live banner
+    if let Some(daemon_st) = framemd_service::query_daemon_capture_status() {
+        if daemon_st.active {
+            return daemon_st;
+        }
+        if manual.last_completed_session_id.is_none()
+            && daemon_st.last_completed_session_id.is_some()
+        {
+            let mut merged = manual;
+            merged.last_completed_session_id = daemon_st.last_completed_session_id;
+            return merged;
+        }
+    }
+    manual
 }
 
 #[tauri::command]
@@ -247,6 +290,11 @@ pub fn run() {
         move || {
             if capture_hotkey.is_active() {
                 let _ = capture_hotkey.stop();
+            } else if framemd_service::query_daemon_capture_status()
+                .map(|s| s.active)
+                .unwrap_or(false)
+            {
+                let _ = framemd_service::stop_daemon_capture();
             } else {
                 let _ = capture_hotkey.start(None, None, None);
             }
@@ -270,6 +318,17 @@ pub fn run() {
         .manage(AppState {
             monitor: Mutex::new(LiveMonitorState::new()),
             capture,
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if state.capture.is_active() {
+                    // Keep live manual capture running smoothly in the system tray instead of killing it
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let _ = framemd_service::ensure_tray_running(false);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_live_snapshot,

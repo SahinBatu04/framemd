@@ -377,4 +377,7 @@ export const tr: Record<string, string> = {
   'report.net_ext': 'Dış Ping Ort / Tepe',
   'report.net_jitter': 'Jitter',
   'report.net_loss': 'Paket Kaybı',
+  'capture.watcher_banner': 'OTOMATİK İZLEYİCİ KAYITTA',
+  'capture.tray_safe_hint': 'Pencereyi kapatsan bile ölçüm sistem tepsisinde devam eder',
+  'settings.watcher_recording_now': 'Şu an izleniyor',
 };

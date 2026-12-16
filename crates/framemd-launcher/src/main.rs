@@ -14,7 +14,6 @@ const PRESENTMON_BYTES: &[u8] = include_bytes!(env!("FRAMEMD_PRESENTMON_BIN"));
 #[link(name = "user32")]
 extern "system" {
     fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> isize;
-    fn IsWindowVisible(h_wnd: isize) -> i32;
     fn ShowWindow(h_wnd: isize, n_cmd_show: i32) -> i32;
     fn SetForegroundWindow(h_wnd: isize) -> i32;
 }
@@ -23,7 +22,8 @@ fn try_focus_existing_window() -> bool {
     let title: Vec<u16> = "FrameMD\0".encode_utf16().collect();
     unsafe {
         let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
-        if hwnd != 0 && IsWindowVisible(hwnd) != 0 {
+        if hwnd != 0 {
+            ShowWindow(hwnd, 5); // SW_SHOW (restores window even if hidden to tray)
             ShowWindow(hwnd, 9); // SW_RESTORE
             SetForegroundWindow(hwnd);
             return true;

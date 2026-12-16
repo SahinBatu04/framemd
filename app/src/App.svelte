@@ -374,8 +374,16 @@
   }
 
   async function handleToggleWatcher(enable: boolean) {
-    await api.toggleWatcher(enable);
-    serviceStatus = await api.getServiceStatus();
+    errorBanner = null;
+    try {
+      await api.toggleWatcher(enable);
+      const [st, snap] = await Promise.all([api.getServiceStatus(), api.getLiveSnapshot()]);
+      serviceStatus = st;
+      liveSnapshot = snap;
+    } catch (err) {
+      errorBanner = err instanceof Error ? err.message : String(err);
+      serviceStatus = await api.getServiceStatus();
+    }
   }
 
   async function handleToggleStartup(enable: boolean) {
@@ -500,13 +508,18 @@
     <div class="capture-live-bar panel">
       <div class="cap-left">
         <span class="cap-dot"></span>
-        <strong class="display-font">{t(locale, 'capture.live_banner')}</strong>
+        <strong class="display-font">
+          {captureStatus.source === 'watcher'
+            ? t(locale, 'capture.watcher_banner')
+            : t(locale, 'capture.live_banner')}
+        </strong>
         <span class="mono cap-exe">
           {captureStatus.game_title || captureStatus.detected_exe || captureStatus.target_exe || '...'}
         </span>
         {#if captureStatus.in_warmup}
           <span class="badge warn">{t(locale, 'capture.warmup')}</span>
         {/if}
+        <span class="cap-tray-hint">{t(locale, 'capture.tray_safe_hint')}</span>
       </div>
       <div class="cap-metrics mono">
         <span>
@@ -795,6 +808,11 @@
   .cap-exe {
     font-weight: 600;
     color: var(--ink);
+  }
+
+  .cap-tray-hint {
+    font-size: 11.5px;
+    color: var(--ink-muted);
   }
 
   .amber {

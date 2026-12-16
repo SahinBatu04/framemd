@@ -14,7 +14,7 @@ use framemd_core::thresholds::{
 use framemd_core::{
     CaptureStatus, Finding, FrameBucket, FrameMdDb, SessionReport, SessionSummary, SpikeEvent,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -50,18 +50,43 @@ pub fn is_shell_or_bg_presenter(lower_exe: &str) -> bool {
             | "systemsettings.exe"
             | "framemd.exe"
             | "framemd-ui.exe"
+            | "framemd-app.exe"
             | "framemd-service.exe"
             | "framemd-tray.exe"
             | "msedgewebview2.exe"
             | "nvidia overlay.exe"
             | "nvidia share.exe"
+            | "nvidia app.exe"
             | "gamebar.exe"
             | "gameoverlayui.exe"
             | "wallpaper32.exe"
             | "wallpaper64.exe"
             | "riotclientuxrender.exe"
+            | "riotclientux.exe"
+            | "riotclientservices.exe"
+            | "leagueclientuxrender.exe"
+            | "leagueclientux.exe"
+            | "leagueclient.exe"
+            | "steam.exe"
             | "steamwebhelper.exe"
+            | "epicgameslauncher.exe"
             | "epicwebhelper.exe"
+            | "battlenet.exe"
+            | "eadesktop.exe"
+            | "ealocalhostsvc.exe"
+            | "ubisoftconnect.exe"
+            | "upc.exe"
+            | "galaxyclient.exe"
+            | "xboxpcapp.exe"
+            | "discord.exe"
+            | "chrome.exe"
+            | "msedge.exe"
+            | "firefox.exe"
+            | "opera.exe"
+            | "brave.exe"
+            | "spotify.exe"
+            | "obs64.exe"
+            | "code.exe"
             | "presentmon-2.6.0-x64.exe"
             | "<unknown>"
             | ""
@@ -132,6 +157,11 @@ pub(super) fn run_capture_internal(
     let mut last_pid_refresh = Instant::now();
     let mut detected_exe: Option<String> = target_exe.clone();
     let mut target_pids: Vec<u32> = Vec::new();
+    let mut seen_target_pids: HashSet<u32> = HashSet::new();
+    let known_game_exes_lower: HashSet<String> = known_games
+        .iter()
+        .map(|g| g.exe_name.to_lowercase())
+        .collect();
     let mut last_focus_gain: Option<Instant> = None;
     let mut was_focused = false;
 
@@ -177,6 +207,9 @@ pub(super) fn run_capture_internal(
                     .filter(|(_, name)| name.eq_ignore_ascii_case(exe_match))
                     .map(|(&pid, _)| pid)
                     .collect();
+                for &p in &target_pids {
+                    seen_target_pids.insert(p);
+                }
             }
         }
 
@@ -184,29 +217,50 @@ pub(super) fn run_capture_internal(
         let batch = pm_session.drain_samples();
         let t_off = start_instant.elapsed().as_millis() as i64;
 
-        // If auto-detecting target (target_exe == None), prefer foreground 3D app or highest-rate non-shell app
+        // If auto-detecting target (target_exe == None), prefer:
+        // 1) Any tracked game actively presenting frames (upgrading cleanly out of dwm.exe or helper apps)
+        // 2) Active foreground non-shell 3D app
+        // 3) Highest-rate non-shell presenter (or dwm.exe desktop fallback if no game is open)
         if target_exe.is_none() {
-            let fg_candidate = fg_pid.and_then(|pid| pid_map.get(&pid)).cloned();
-            if let Some(ref fg_name) = fg_candidate {
-                let fg_lower = fg_name.to_lowercase();
-                if !is_shell_or_bg_presenter(&fg_lower)
-                    && batch
-                        .iter()
-                        .any(|s| resolve_sample_exe(s, &pid_map).eq_ignore_ascii_case(fg_name))
-                    && detected_exe
-                        .as_deref()
-                        .map(|d| d.eq_ignore_ascii_case("dwm.exe"))
-                        .unwrap_or(true)
-                {
-                    detected_exe = Some(fg_name.clone());
+            let current_is_tracked = detected_exe
+                .as_deref()
+                .map(|d| known_game_exes_lower.contains(&d.to_lowercase()))
+                .unwrap_or(false);
+            let current_is_dwm_or_none = detected_exe
+                .as_deref()
+                .map(|d| {
+                    d.eq_ignore_ascii_case("dwm.exe") || is_shell_or_bg_presenter(&d.to_lowercase())
+                })
+                .unwrap_or(true);
+
+            let mut promoted_exe: Option<String> = None;
+
+            // Check if a known tracked game is currently presenting frames
+            if !current_is_tracked {
+                for s in &batch {
+                    let name = resolve_sample_exe(s, &pid_map);
+                    if known_game_exes_lower.contains(&name.to_lowercase()) {
+                        promoted_exe = Some(name);
+                        break;
+                    }
                 }
             }
-            if detected_exe.is_none()
-                || detected_exe
-                    .as_deref()
-                    .map(|d| d.eq_ignore_ascii_case("dwm.exe"))
-                    .unwrap_or(false)
-            {
+
+            if promoted_exe.is_none() && current_is_dwm_or_none {
+                let fg_candidate = fg_pid.and_then(|pid| pid_map.get(&pid)).cloned();
+                if let Some(ref fg_name) = fg_candidate {
+                    let fg_lower = fg_name.to_lowercase();
+                    if !is_shell_or_bg_presenter(&fg_lower)
+                        && batch
+                            .iter()
+                            .any(|s| resolve_sample_exe(s, &pid_map).eq_ignore_ascii_case(fg_name))
+                    {
+                        promoted_exe = Some(fg_name.clone());
+                    }
+                }
+            }
+
+            if promoted_exe.is_none() && current_is_dwm_or_none {
                 let mut counts: HashMap<String, usize> = HashMap::new();
                 for s in &batch {
                     let name = resolve_sample_exe(s, &pid_map);
@@ -215,27 +269,47 @@ pub(super) fn run_capture_internal(
                     }
                 }
                 if let Some((best_app, _)) = counts.into_iter().max_by_key(|(_, c)| *c) {
-                    detected_exe = Some(best_app);
+                    promoted_exe = Some(best_app);
                 }
             }
+
+            if let Some(new_exe) = promoted_exe {
+                let switching_from_desktop = detected_exe
+                    .as_deref()
+                    .map(|d| !d.eq_ignore_ascii_case(&new_exe))
+                    .unwrap_or(false);
+                if switching_from_desktop && !current_is_tracked {
+                    // Discard desktop/lobby preamble samples so the game report stays pure
+                    steady_ring = SessionRingBuffer::new(DEFAULT_MAX_FRAME_SAMPLES);
+                    warmup_frames.clear();
+                    buckets.clear();
+                    warmup_buckets.clear();
+                    sec_by_swapchain.clear();
+                    seen_target_pids.clear();
+                    sec_index = 0;
+                }
+                detected_exe = Some(new_exe);
+            }
+
             if detected_exe.is_none()
                 && target_exe.is_none()
                 && start_instant.elapsed().as_millis() >= 1_500
-            {
-                // Desktop test fallback when no game is running
-                if batch
+                && batch
                     .iter()
                     .any(|s| resolve_sample_exe(s, &pid_map).eq_ignore_ascii_case("dwm.exe"))
-                {
-                    detected_exe = Some("dwm.exe".to_string());
-                }
+            {
+                detected_exe = Some("dwm.exe".to_string());
             }
+
             if let Some(ref exe_match) = detected_exe {
                 target_pids = pid_map
                     .iter()
                     .filter(|(_, name)| name.eq_ignore_ascii_case(exe_match))
                     .map(|(&pid, _)| pid)
                     .collect();
+                for &p in &target_pids {
+                    seen_target_pids.insert(p);
+                }
             }
         }
 
@@ -267,7 +341,9 @@ pub(super) fn run_capture_internal(
                 let sample_exe = resolve_sample_exe(s, &pid_map);
                 if sample_exe.eq_ignore_ascii_case(target_name)
                     || (!target_pids.is_empty() && target_pids.contains(&s.pid))
+                    || seen_target_pids.contains(&s.pid)
                 {
+                    seen_target_pids.insert(s.pid);
                     sec_by_swapchain
                         .entry(s.swap_chain.clone())
                         .or_default()
@@ -472,6 +548,7 @@ pub(super) fn run_capture_internal(
                 let sample_exe = resolve_sample_exe(s, &pid_map);
                 if sample_exe.eq_ignore_ascii_case(target_name)
                     || (!pids.is_empty() && pids.contains(&s.pid))
+                    || seen_target_pids.contains(&s.pid)
                 {
                     sec_by_swapchain
                         .entry(s.swap_chain.clone())
@@ -688,4 +765,24 @@ fn compute_full_fps_metrics(samples: &[RawFrameSample]) -> (Option<f64>, Option<
 
 pub(super) fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_shell_or_bg_presenter;
+
+    #[test]
+    fn shell_and_lobby_filter_blocks_clients_and_allows_real_games() {
+        assert!(is_shell_or_bg_presenter("leagueclientuxrender.exe"));
+        assert!(is_shell_or_bg_presenter("riotclientuxrender.exe"));
+        assert!(is_shell_or_bg_presenter("discord.exe"));
+        assert!(is_shell_or_bg_presenter("chrome.exe"));
+        assert!(is_shell_or_bg_presenter("dwm.exe"));
+        assert!(!is_shell_or_bg_presenter("league of legends.exe"));
+        assert!(!is_shell_or_bg_presenter("tftclient-win64-shipping.exe"));
+        assert!(!is_shell_or_bg_presenter(
+            "dyinglightgame_thebeast_x64_rwdi.exe"
+        ));
+        assert!(!is_shell_or_bg_presenter("cs2.exe"));
+    }
 }

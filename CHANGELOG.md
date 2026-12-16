@@ -3,6 +3,19 @@
 All notable changes to **FrameMD** are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-17
+
+### Fixed
+- **Live Capture Persistence on Window Close (`Close-to-Tray`):** Closing the FrameMD window (`X`) while a live game capture is active now hides the window cleanly into the system tray (`api.prevent_close()` + `window.hide()` + `framemd-tray --ui-tray`) instead of terminating the recording thread mid-session. Clicking the tray icon (left-click, double-click, or right-click *"Show / Open"*) or relaunching `FrameMD.exe` restores the exact live capturing window without spawning duplicates.
+- **Background Watcher Daemon PID Tracking & Auto-Detection (`daemon.rs`):**
+  - Preserves `seen_target_pids` across the entire session (including trailing PresentMon stdout pipe flushes after game exit) so Vanguard/anti-cheat protected games that emit `<unknown>` in PresentMon's `Application` column without Administrator elevation are always matched and saved cleanly.
+  - Detects both explicitly tracked games (`games` table) and built-in popular game executables (including `TFTClient-Win64-Shipping.exe`, `VALORANT`, `CS2`, `Apex Legends`, etc.) automatically, with full lifecycle logging in `%LOCALAPPDATA%\FrameMD\daemon.log`.
+  - Streams live watcher capture status (`active_exe`, FPS, frame count, `Alt+F11` bookmarks) over the hardened Named Pipe so opening FrameMD immediately displays the live auto-watcher capture bar and allows stopping/viewing the session from the UI or `Alt+F10`.
+  - Pops system tray balloon notifications on both auto-capture start and report completion, and dynamically updates the tray hover tooltip with live FPS.
+- **Lobby & Browser Capture Filter (`recorder/capture.rs`):** Excludes game launchers/lobbies (`LeagueClientUxRender.exe`, `RiotClientUx.exe`, `Steam`, `Discord`, browsers) and automatically upgrades desktop/lobby captures to the real game executable the instant the game starts presenting frames.
+
+---
+
 ## [0.2.0] - 2026-12-16
 
 ### Added

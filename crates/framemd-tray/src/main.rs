@@ -13,10 +13,10 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
-    GetCursorPos, LoadIconW, PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer,
-    TrackPopupMenu, TranslateMessage, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP,
-    WM_COMMAND, WM_DESTROY, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
-    WS_OVERLAPPEDWINDOW,
+    FindWindowW, GetCursorPos, LoadIconW, PostQuitMessage, RegisterClassW, SetForegroundWindow,
+    SetTimer, ShowWindow, TrackPopupMenu, TranslateMessage, MF_STRING, MSG, SW_RESTORE, SW_SHOW,
+    TPM_BOTTOMALIGN, TPM_LEFTALIGN, WM_APP, WM_COMMAND, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
+    WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
 
 const WM_TRAYICON: u32 = WM_APP + 1;
@@ -35,7 +35,27 @@ fn to_wide_fixed<const N: usize>(s: &str) -> [u16; N] {
     arr
 }
 
-fn spawn_sibling_ui() {
+/// Restores an existing `FrameMD` window even when hidden to the tray (`window.hide()`),
+/// preventing duplicate UI instances and preserving active live captures.
+fn restore_existing_ui_window() -> bool {
+    let title: Vec<u16> = "FrameMD\0".encode_utf16().collect();
+    unsafe {
+        if let Ok(hwnd) = FindWindowW(PCWSTR::null(), PCWSTR(title.as_ptr())) {
+            if !hwnd.0.is_null() {
+                let _ = ShowWindow(hwnd, SW_SHOW);
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+                let _ = SetForegroundWindow(hwnd);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn show_or_spawn_ui() {
+    if restore_existing_ui_window() {
+        return;
+    }
     if let Ok(cur) = std::env::current_exe() {
         if let Some(dir) = cur.parent() {
             let ui = dir.join("framemd-ui.exe");
@@ -56,10 +76,25 @@ fn ensure_daemon_running() {
             if svc.is_file() {
                 let _ = Command::new(svc)
                     .arg("daemon")
+                    .current_dir(dir)
                     .creation_flags(0x0800_0000)
                     .spawn();
             }
         }
+    }
+}
+
+fn update_tooltip(hwnd: HWND, text: &str) {
+    let nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_TIP,
+        szTip: to_wide_fixed::<128>(text),
+        ..Default::default()
+    };
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
     }
 }
 
@@ -88,11 +123,12 @@ unsafe extern "system" fn wnd_proc(
     match msg {
         WM_TRAYICON => {
             let event = lparam.0 as u32;
-            if event == WM_LBUTTONDBLCLK {
-                spawn_sibling_ui();
+            if event == WM_LBUTTONDBLCLK || event == WM_LBUTTONUP {
+                show_or_spawn_ui();
             } else if event == WM_RBUTTONUP {
                 if let Ok(menu) = CreatePopupMenu() {
-                    let open_lbl: Vec<u16> = "FrameMD'yi Aç\0".encode_utf16().collect();
+                    let open_lbl: Vec<u16> =
+                        "FrameMD Penceresini Göster / Aç\0".encode_utf16().collect();
                     let watch_lbl: Vec<u16> = if framemd_ipc::is_pipe_alive() {
                         "Otomatik İzleyici: Aktif (Durdur)\0"
                     } else {
@@ -100,7 +136,7 @@ unsafe extern "system" fn wnd_proc(
                     }
                     .encode_utf16()
                     .collect();
-                    let exit_lbl: Vec<u16> = "Çıkış\0".encode_utf16().collect();
+                    let exit_lbl: Vec<u16> = "Tepsiden Çık\0".encode_utf16().collect();
 
                     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_UI, PCWSTR(open_lbl.as_ptr()));
                     let _ = AppendMenuW(
@@ -131,15 +167,17 @@ unsafe extern "system" fn wnd_proc(
         WM_COMMAND => {
             let cmd = wparam.0 & 0xFFFF;
             if cmd == CMD_OPEN_UI {
-                spawn_sibling_ui();
+                show_or_spawn_ui();
             } else if cmd == CMD_TOGGLE_WATCHER {
                 if framemd_ipc::is_pipe_alive() {
                     WATCHER_DESIRED.store(false, Ordering::SeqCst);
                     let _ = framemd_ipc::call_named_pipe("service.stop", serde_json::json!({}));
+                    update_tooltip(hwnd, "FrameMD — Otomatik İzleyici Kapalı");
                 } else {
                     WATCHER_DESIRED.store(true, Ordering::SeqCst);
                     CONSECUTIVE_PIPE_MISSES.store(0, Ordering::SeqCst);
                     ensure_daemon_running();
+                    update_tooltip(hwnd, "FrameMD — Otomatik İzleyici Aktif");
                 }
             } else if cmd == CMD_EXIT {
                 WATCHER_DESIRED.store(false, Ordering::SeqCst);
@@ -153,10 +191,24 @@ unsafe extern "system" fn wnd_proc(
                 match framemd_ipc::call_named_pipe("events.poll_finished", serde_json::json!({})) {
                     Ok(val) => {
                         CONSECUTIVE_PIPE_MISSES.store(0, Ordering::SeqCst);
+                        if let Some(started) = val.get("started").and_then(|v| v.as_str()) {
+                            if !started.is_empty() {
+                                show_balloon(hwnd, "FrameMD Otomatik İzleme Başladı", started);
+                            }
+                        }
                         if let Some(ev) = val.get("event").and_then(|v| v.as_str()) {
                             if !ev.is_empty() {
                                 show_balloon(hwnd, "FrameMD Oturum Raporu Hazır", ev);
                             }
+                        }
+                        if let Some(title) = val.get("active_title").and_then(|v| v.as_str()) {
+                            let tip = match val.get("current_fps").and_then(|v| v.as_f64()) {
+                                Some(fps) => format!("FrameMD — Kayıtta: {title} ({fps:.0} FPS)"),
+                                None => format!("FrameMD — Kayıtta: {title}"),
+                            };
+                            update_tooltip(hwnd, &tip);
+                        } else {
+                            update_tooltip(hwnd, "FrameMD — Otomatik İzleyici Aktif");
                         }
                     }
                     Err(_) if WATCHER_DESIRED.load(Ordering::SeqCst) => {
@@ -167,7 +219,9 @@ unsafe extern "system" fn wnd_proc(
                             ensure_daemon_running();
                         }
                     }
-                    Err(_) => {}
+                    Err(_) => {
+                        update_tooltip(hwnd, "FrameMD — Sistem Tepsisinde Çalışıyor");
+                    }
                 }
             }
             LRESULT(0)
@@ -181,7 +235,12 @@ unsafe extern "system" fn wnd_proc(
 }
 
 fn main() {
-    ensure_daemon_running();
+    let ui_tray_only = std::env::args().any(|a| a == "--ui-tray");
+    if ui_tray_only {
+        WATCHER_DESIRED.store(false, Ordering::SeqCst);
+    } else {
+        ensure_daemon_running();
+    }
 
     let hinstance = unsafe { GetModuleHandleW(None).unwrap_or_default() };
     let class_name: Vec<u16> = "FrameMDTrayClass\0".encode_utf16().collect();
@@ -216,6 +275,11 @@ fn main() {
 
     #[allow(clippy::manual_dangling_ptr)]
     let icon = unsafe { LoadIconW(hinstance, PCWSTR(1usize as *const u16)) }.unwrap_or_default();
+    let initial_tip = if ui_tray_only {
+        "FrameMD — Canlı Ölçüm Arka Planda Devam Ediyor"
+    } else {
+        "FrameMD — Otomatik İzleyici Aktif"
+    };
     let nid = NOTIFYICONDATAW {
         cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: hwnd,
@@ -223,12 +287,19 @@ fn main() {
         uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
         uCallbackMessage: WM_TRAYICON,
         hIcon: icon,
-        szTip: to_wide_fixed::<128>("FrameMD — Sessiz Oyun Telemetrisi"),
+        szTip: to_wide_fixed::<128>(initial_tip),
         ..Default::default()
     };
     unsafe {
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
         SetTimer(hwnd, TIMER_POLL_EVENTS, 4000, None);
+    }
+    if ui_tray_only {
+        show_balloon(
+            hwnd,
+            "FrameMD Sistem Tepsisinde",
+            "Canlı oyun ölçümü arka planda devam ediyor. Pencereyi açmak için simgeye tıklayın veya Alt+F10 ile durdurun.",
+        );
     }
 
     let mut msg = MSG::default();

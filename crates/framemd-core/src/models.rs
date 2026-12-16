@@ -402,6 +402,9 @@ pub struct CaptureStatus {
     pub etw_active: bool,
     #[serde(default)]
     pub bookmark_count: u64,
+    /// `"manual"` | `"watcher"`
+    #[serde(default)]
+    pub source: String,
     pub last_completed_session_id: Option<String>,
     pub last_error: Option<String>,
 }

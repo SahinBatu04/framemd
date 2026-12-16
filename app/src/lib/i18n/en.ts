@@ -377,4 +377,7 @@ export const en: Record<string, string> = {
   'report.net_ext': 'External Avg / Peak',
   'report.net_jitter': 'Jitter',
   'report.net_loss': 'Packet Loss',
+  'capture.watcher_banner': 'AUTO-WATCHER RECORDING',
+  'capture.tray_safe_hint': 'Closing this window keeps capture running in the system tray',
+  'settings.watcher_recording_now': 'Currently recording',
 };

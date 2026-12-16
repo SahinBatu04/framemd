@@ -364,6 +364,7 @@ export interface CaptureStatus {
   bookmark_count?: number;
   in_warmup: boolean;
   etw_active: boolean;
+  source?: 'manual' | 'watcher' | string;
   last_completed_session_id: string | null;
   last_error: string | null;
 }

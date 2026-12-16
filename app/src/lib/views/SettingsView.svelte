@@ -235,6 +235,11 @@
               ? t(locale, 'home.watcher_on')
               : t(locale, 'home.watcher_off')}
           </span>
+          {#if serviceStatus.active_session}
+            <span class="badge warn">
+              {t(locale, 'settings.watcher_recording_now')}: {serviceStatus.active_session}
+            </span>
+          {/if}
           <button
             type="button"
             class="btn-secondary"

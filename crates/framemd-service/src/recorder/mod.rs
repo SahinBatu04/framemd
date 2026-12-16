@@ -157,6 +157,7 @@ impl ActiveCaptureManager {
             bookmark_count: 0,
             in_warmup: true,
             etw_active: sidecar::verify_presentmon_binary().is_ok() && win_sys::is_etw_permitted(),
+            source: "manual".to_string(),
             last_completed_session_id: None,
             last_error: None,
         }));

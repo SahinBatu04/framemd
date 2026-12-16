@@ -16,9 +16,9 @@ pub mod validation;
 pub mod win_sys;
 
 use framemd_core::{
-    AppSettings, FrameMdDb, GamePerformanceStats, GameSettingsGuideResponse, HardwareProfile,
-    RunningAppCandidate, ServiceStatus, SessionComparison, SessionReport, SessionSummary,
-    SettingAbMeasurement, SystemHealthReport, TrackedGame,
+    AppSettings, CaptureStatus, FrameMdDb, GamePerformanceStats, GameSettingsGuideResponse,
+    HardwareProfile, RunningAppCandidate, ServiceStatus, SessionComparison, SessionReport,
+    SessionSummary, SettingAbMeasurement, SystemHealthReport, TrackedGame,
 };
 use std::path::PathBuf;
 use winreg::enums::HKEY_CURRENT_USER;
@@ -72,6 +72,46 @@ pub fn send_daemon_bookmark() -> Option<u64> {
     } else {
         None
     }
+}
+
+/// Queries live capture status from the running background watcher daemon (if alive).
+pub fn query_daemon_capture_status() -> Option<CaptureStatus> {
+    if !is_watcher_running() {
+        return None;
+    }
+    let resp = framemd_ipc::call_named_pipe("service.status", serde_json::json!({})).ok()?;
+    let cs = resp.get("capture_status")?;
+    serde_json::from_value::<CaptureStatus>(cs.clone()).ok()
+}
+
+/// Requests the background watcher daemon to finalize and save its active game capture now.
+pub fn stop_daemon_capture() -> Result<bool, String> {
+    let resp = framemd_ipc::call_named_pipe("capture.stop", serde_json::json!({}))
+        .map_err(|e| e.to_string())?;
+    Ok(resp
+        .get("stopping")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false))
+}
+
+/// Ensures `framemd-tray.exe` is running in the notification area.
+/// When `autostart_daemon == false`, passes `--ui-tray` so hiding the UI during a manual capture
+/// provides a tray restore icon without unexpectedly starting the background game watcher.
+pub fn ensure_tray_running(autostart_daemon: bool) -> Result<bool, String> {
+    if is_tray_running() {
+        return Ok(true);
+    }
+    let tray = resolve_sibling_exe("framemd-tray.exe")
+        .ok_or_else(|| "framemd-tray.exe bulunamadı.".to_string())?;
+    let mut cmd = std::process::Command::new(&tray);
+    if !autostart_daemon {
+        cmd.arg("--ui-tray");
+    }
+    if let Some(dir) = tray.parent() {
+        cmd.current_dir(dir);
+    }
+    cmd.spawn().map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 pub fn is_tray_running() -> bool {
@@ -128,26 +168,37 @@ pub fn resolve_sibling_exe(name: &str) -> Option<PathBuf> {
 
 pub fn start_background_watcher() -> Result<bool, String> {
     if !is_watcher_running() {
-        if let Some(svc) = resolve_sibling_exe("framemd-service.exe") {
-            let mut cmd = std::process::Command::new(svc);
-            cmd.arg("daemon");
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let svc = resolve_sibling_exe("framemd-service.exe")
+            .ok_or_else(|| "framemd-service.exe çalışma dizininde bulunamadı.".to_string())?;
+        let mut cmd = std::process::Command::new(&svc);
+        cmd.arg("daemon");
+        if let Some(dir) = svc.parent() {
+            cmd.current_dir(dir);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        cmd.spawn().map_err(|e| e.to_string())?;
+
+        // Wait up to 2.5s for the hardened Named Pipe listener to come online
+        for _ in 0..25 {
+            if is_watcher_running() {
+                break;
             }
-            cmd.spawn().map_err(|e| e.to_string())?;
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
-    if !is_tray_running() {
-        if let Some(tray) = resolve_sibling_exe("framemd-tray.exe") {
-            std::process::Command::new(tray)
-                .spawn()
-                .map_err(|e| e.to_string())?;
-        }
+    let _ = ensure_tray_running(true);
+    let alive = is_watcher_running();
+    if !alive {
+        return Err(
+            "Arka plan izleyicisi (framemd-service daemon) başlatılamadı. %LOCALAPPDATA%\\FrameMD\\daemon.log dosyasını kontrol edin."
+                .to_string(),
+        );
     }
-    std::thread::sleep(std::time::Duration::from_millis(350));
-    Ok(is_watcher_running() || is_tray_running())
+    Ok(true)
 }
 
 pub fn stop_background_watcher() -> Result<bool, String> {
@@ -175,6 +226,15 @@ pub fn get_service_status(db_override: Option<PathBuf>) -> Result<ServiceStatus,
     let mut sampler = self_telemetry::SelfTelemetry::new();
     let (cpu_pct, ram_mb) = sampler.sample();
 
+    let watcher_alive = is_watcher_running();
+    let active_session = if watcher_alive {
+        query_daemon_capture_status()
+            .filter(|cs| cs.active)
+            .and_then(|cs| cs.game_title.or(cs.detected_exe))
+    } else {
+        None
+    };
+
     Ok(ServiceStatus {
         version: env!("CARGO_PKG_VERSION").to_string(),
         privilege_level: if elevated {
@@ -184,13 +244,13 @@ pub fn get_service_status(db_override: Option<PathBuf>) -> Result<ServiceStatus,
         } else {
             "limited".to_string()
         },
-        active_session: None,
+        active_session,
         db_path: db_path.display().to_string(),
         db_size_bytes,
         session_count,
         tracked_game_count,
         presentmon_verified,
-        watcher_running: is_watcher_running(),
+        watcher_running: watcher_alive,
         tray_running: is_tray_running(),
         startup_enabled: is_startup_enabled(),
         self_cpu_pct: cpu_pct,
